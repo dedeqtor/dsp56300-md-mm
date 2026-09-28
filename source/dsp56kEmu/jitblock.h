@@ -29,6 +29,7 @@ namespace asmjit
 namespace dsp56k
 {
 	struct JitBlockInfo;
+	struct JitBlockLayout;
 	struct JitConfig;
 
 	class DSP;
@@ -44,7 +45,7 @@ namespace dsp56k
 		~JitBlock();
 
 		// _opCycles receives the cycles of every instruction of the block, a REP together with one run of what it repeats
-		static void getInfo(JitBlockInfo& _info, const DSP& _dsp, TWord _pc, const JitConfig& _config, const PagedArray<JitCacheEntry>& _cache, const std::set<TWord>& _volatileP, const std::map<TWord, TWord>& _loopStarts, const std::set<TWord>& _loopEnds, std::vector<TWord>* _opCycles = nullptr);
+		static void getInfo(JitBlockInfo& _info, const DSP& _dsp, TWord _pc, const JitConfig& _config, const PagedArray<JitCacheEntry>& _cache, const std::set<TWord>& _volatileP, const std::map<TWord, TWord>& _loopStarts, const std::set<TWord>& _loopEnds, std::vector<TWord>* _opCycles = nullptr, const JitBlockLayout* _forcedLayout = nullptr);
 
 		// P words that the instruction at _pc takes up in a block. A REP comes with the instruction it repeats, see JitOps::rep_exec
 		static TWord getInstructionLength(const DSP& _dsp, TWord _pc);

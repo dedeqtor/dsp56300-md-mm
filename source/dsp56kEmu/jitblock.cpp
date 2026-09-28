@@ -61,12 +61,16 @@ namespace dsp56k
 		return length + opcodes.getOpcodeLength(repA);
 	}
 
-	void JitBlock::getInfo(JitBlockInfo& _info, const DSP& _dsp, const TWord _pc, const JitConfig& _config, const PagedArray<JitCacheEntry>& _cache, const std::set<TWord>& _volatileP, const std::map<TWord, TWord>& _loopStarts, const std::set<TWord>& _loopEnds, std::vector<TWord>* _opCycles/* = nullptr*/)
+	void JitBlock::getInfo(JitBlockInfo& _info, const DSP& _dsp, const TWord _pc, const JitConfig& _config, const PagedArray<JitCacheEntry>& _cache, const std::set<TWord>& _volatileP, const std::map<TWord, TWord>& _loopStarts, const std::set<TWord>& _loopEnds, std::vector<TWord>* _opCycles/* = nullptr*/, const JitBlockLayout* _forcedLayout/* = nullptr*/)
 	{
 		const auto& opcodes = _dsp.opcodes();
 
 		if(_opCycles)
 			_opCycles->clear();
+
+		// A forced layout replaces the history-dependent termination checks (existing code, volatile P, loop
+		// starts/ends) by the recorded outcome. All content-dependent checks still run unchanged.
+		const TWord forcedEnd = _forcedLayout ? _pc + _forcedLayout->memSize : g_invalidAddress;
 
 		const bool isFastInterrupt = _pc < Vba_End;
 
@@ -107,6 +111,13 @@ namespace dsp56k
 			if(_info.hasFlag(JitBlockInfo::Flags::IsLoopForever))
 				return;
 
+			// the loop registry is history, a forced layout carries its outcome
+			if(_forcedLayout)
+			{
+				_info.flags |= _forcedLayout->flags & static_cast<uint32_t>(JitBlockInfo::Flags::IsLoopForever);
+				return;
+			}
+
 			for (const auto& loop : _loopStarts)
 			{
 				if(loop.second != _loopEnd)
@@ -118,7 +129,7 @@ namespace dsp56k
 			}
 		};
 
-		if(_loopStarts.find(_pc - 2) != _loopStarts.end())
+		if(_forcedLayout ? (_forcedLayout->flags & static_cast<uint32_t>(JitBlockInfo::Flags::IsLoopBodyBegin)) != 0 : _loopStarts.find(_pc - 2) != _loopStarts.end())
 		{
 			// Note: a loop body may also be compiled while the DSP is NOT currently executing
 			// that loop (the address is reachable as regular flow, or the block was invalidated
@@ -172,12 +183,21 @@ namespace dsp56k
 				break;
 			}
 
+			if(_forcedLayout)
+			{
+				if(pc == forcedEnd)
+				{
+					terminationReason = static_cast<JitBlockInfo::TerminationReason>(_forcedLayout->terminationReason);
+					_info.flags |= _forcedLayout->flags & static_cast<uint32_t>(JitBlockInfo::Flags::ModeChange);
+					break;
+				}
+			}
 			/*	Never overwrite code that already exists, with any word of the instruction. A block can start on what is an
 				extension word here, or on the instruction that a REP repeats: code jumped there, or P memory was rewritten
 				with that word unchanged, which memWriteP does not report, so the block stayed. Two blocks cannot own one
 				word. The first instruction of a block is always clear, JitBlockChain::create makes room for it.
 			*/
-			if(isExistingCode(pc, pc + getInstructionLength(_dsp, pc)))
+			else if(isExistingCode(pc, pc + getInstructionLength(_dsp, pc)))
 			{
 				assert(numInstructions && "JitBlockChain::create makes room for the first instruction of a block");
 				terminationReason = JitBlockInfo::TerminationReason::ExistingCode;
@@ -270,8 +290,8 @@ namespace dsp56k
 			}
 
 			// for a volatile P address, if you have some code, break now. if not, generate this one op, and then return.
-			if (_volatileP.find(pc) != _volatileP.end() || 
-				(_volatileP.find(pc+1) != _volatileP.end() && (Opcodes::getOpcodeLength(opA, instA, instB) == 2 || repeatedLength)))
+			if (!_forcedLayout && (_volatileP.find(pc) != _volatileP.end() ||
+				(_volatileP.find(pc+1) != _volatileP.end() && (Opcodes::getOpcodeLength(opA, instA, instB) == 2 || repeatedLength))))
 			{
 				terminationReason = JitBlockInfo::TerminationReason::VolatileP;
 				if (numInstructions)
@@ -402,7 +422,11 @@ namespace dsp56k
 			const auto writesPMem = writesToPMemory(instA, opA) || writesToPMemory(instB, opA);
 
 			// always terminate block if loop end has reached
-			if(_loopEnds.find(_pc + numWords) != _loopEnds.end())
+			const bool isLoopEnd = _forcedLayout
+				? (_pc + numWords == forcedEnd && _forcedLayout->terminationReason == static_cast<uint32_t>(JitBlockInfo::TerminationReason::LoopEnd))
+				: _loopEnds.find(_pc + numWords) != _loopEnds.end();
+
+			if(isLoopEnd)
 			{
 				/*	la only describes the loop the DSP is inside right now, while a block is classified by
 					the loop registry, which is what makes the classification position independent. The two
@@ -417,7 +441,7 @@ namespace dsp56k
 					the real invariant is that la describes this instant while the registry describes
 					the block, and the two are allowed to disagree.
 				*/
-				assert(!(_dsp.regs().sr.var & SR_LF) || (_pc + numWords) == static_cast<TWord>(_dsp.regs().la.var + 1));
+				assert(_forcedLayout || !(_dsp.regs().sr.var & SR_LF) || (_pc + numWords) == static_cast<TWord>(_dsp.regs().la.var + 1));
 				terminationReason = JitBlockInfo::TerminationReason::LoopEnd;
 				// The loop end wins over the P write as the reason, but the write still has to be reported
 				if(writesPMem)
@@ -490,7 +514,7 @@ namespace dsp56k
 
 		uint32_t blockFlags = 0;
 
-		getInfo(info, dsp(), _pc, m_config, _cache, _volatileP, _loopStarts, _loopEnds, &m_opCycles);
+		getInfo(info, dsp(), _pc, m_config, _cache, _volatileP, _loopStarts, _loopEnds, &m_opCycles, m_dsp.getJit().getForcedBlockLayout(_pc));
 
 		const auto pcNext = _pc + info.memSize;
 

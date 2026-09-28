@@ -7,6 +7,9 @@
 
 namespace dsp56k
 {
+	// with MMU support, all DSP addresses above valid memory are mapped to one scratch block of this size
+	static constexpr TWord g_invalidDspMemoryBlockSize = 0x100000;
+
 	// A range of DSP addresses below the external memory address that shows external memory, in P, X and Y alike. On
 	// the chip, that is a chip select window over memory that decodes fewer address lines than the DSP drives
 	struct MemoryMirror
