@@ -160,6 +160,13 @@ namespace dsp56k
 
 		bool hasRingBuffers() const { return m_useRingBuffers; }
 
+		// Both rings are only used from one thread: skip their semaphores (see RingBuffer).
+		void setSingleThreaded(const bool _singleThreaded)
+		{
+			m_audioInputs.setSingleThreaded(_singleThreaded);
+			m_audioOutputs.setSingleThreaded(_singleThreaded);
+		}
+
 		// The DSP thread calls the current callback from writeTXimpl while the host thread swaps it
 		// here (boot hand-off, terminate()). Assigning the std::function in place let the DSP thread
 		// observe it mid-swap and throw bad_function_call, which nothing catches on a DSP thread, so
