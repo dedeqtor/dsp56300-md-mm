@@ -152,6 +152,7 @@ namespace dsp56k
 		template<typename TStream> void serializeState(TStream& _s)
 		{
 			_s(m_dsr, m_ddr, m_dco, m_dcr, m_dcoh, m_dcom, m_dcol, m_dcohInit, m_dcomInit, m_dcolInit, m_pendingTransfer, m_lastClock);
+			_s(m_prevRequestSource, m_dsrWritten, m_ddrWritten, m_armed, m_dataTransferred);
 		}
 
 	private:

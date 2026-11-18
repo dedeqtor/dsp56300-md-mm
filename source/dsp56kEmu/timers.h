@@ -148,7 +148,7 @@ namespace dsp56k
 
 		template<typename TStream> void serializeState(TStream& _s)
 		{
-			_s(m_timerupdateInterval, m_tplr, m_tpcr, m_lastClock, m_timers);
+			_s(m_timerupdateInterval, m_tplr, m_tpcr, m_lastClock, m_timers, m_prescalerRemainder);
 		}
 
 	private:

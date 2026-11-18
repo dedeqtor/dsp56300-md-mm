@@ -511,7 +511,7 @@ namespace dsp56k
 
 			uint32_t interruptFunc = getInterruptFuncIndex();
 
-			_s(reg, pcCurrentInstruction, m_opWordB, m_currentOpLen, m_instructions, m_maxWaitInstructions, m_cycles, m_processingMode, interruptFunc, m_invalidPCReported);
+			_s(reg, pcCurrentInstruction, m_opWordB, m_currentOpLen, m_instructions, m_maxWaitInstructions, m_cycles, m_processingMode, interruptFunc, m_invalidPCReported, m_srCurrentInstruction);
 			_s(ccrCache.ab, ccrCache.alu, ccrCache.dirty);
 			_s(m_pendingInterrupts, m_pendingExternalInterrupts, cache);
 

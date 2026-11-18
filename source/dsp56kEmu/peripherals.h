@@ -145,7 +145,7 @@ namespace dsp56k
 
 		template<typename TStream> void serializeState(TStream& _s)
 		{
-			_s(m_delayCycles, m_targetClock, m_targetCycle, m_hasCycleDeadline);
+			_s(m_targetClock, m_targetCycle, m_hasCycleDeadline);
 		}
 
 	private:

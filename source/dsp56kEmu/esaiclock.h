@@ -107,6 +107,7 @@ namespace dsp56k
 		{
 			_s(m_lastClock, m_nextCycleDeadline, m_cyclesPerSample, m_clockSource, m_fixedCyclesPerSample, m_samplerate, m_pctl);
 			_s(m_externalClockFrequency, m_speedHz, m_speedPercent, m_hasFineEsais, m_exactCycleDeadlineEnabled);
+			_s(m_ratioInstructions, m_ratioCycles, m_instructionsPerCycle, m_enabled, m_exactBaseTickDeadline);
 
 			uint32_t count = static_cast<uint32_t>(m_esais.size());
 			_s(count);
