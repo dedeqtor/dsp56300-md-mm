@@ -43,6 +43,7 @@ namespace dsp56k
 		m_child = g_invalidAddress;			// JIT block that we call
 		m_nonBranchChild = g_invalidAddress;
 		m_codeSize = 0;
+		m_inlineModeCheck = false;
 
 		m_info.reset();
 

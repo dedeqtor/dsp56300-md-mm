@@ -100,6 +100,8 @@ namespace dsp56k
 		void destroyToRecreate(TWord _pc);
 
 		void checkModeChange() noexcept;
+		// the mode of the current chain, compared by mode change blocks that check the mode themselves, see JitBlock::emitModeCheck
+		const uint32_t& getCurrentMode() const { return m_currentMode; }
 		const JitBlockInfo* getBlockInfo(TWord _pc) const noexcept;
 		void checkLoopEnd() noexcept;
 
@@ -218,6 +220,8 @@ namespace dsp56k
 		size_t m_maxUsedPAddress = 0;
 
 		const JitBlockLayout* m_forcedBlockLayout = nullptr;
+
+		uint32_t m_currentMode = JitDspMode::Uninitialized;	// m_currentChain->getMode(), Uninitialized without a chain
 
 		// the following data is accessed by JIT code at runtime, it NEEDS to be put last into this struct to be
 		// able to use ARM relative addressing, see member ordering in dsp.h

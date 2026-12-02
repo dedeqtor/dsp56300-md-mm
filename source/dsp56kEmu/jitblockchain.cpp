@@ -105,6 +105,10 @@ namespace dsp56k
 		const auto& e = m_jitCache[_pc];
 		if (!e.block)
 			return false;
+		// A mode change block must not be linked to: a linked jump skips the peripheral and interrupt checks that run
+		// between dispatched blocks. It used to be excluded by its C++ run function, keep that when it runs directly.
+		if (e.block->getInfo().hasFlag(JitBlockInfo::Flags::ModeChange))
+			return false;
 		return m_jitFuncs[_pc] == e.block->getFunc() || m_jitFuncs[_pc] == &funcRun;
 	}
 

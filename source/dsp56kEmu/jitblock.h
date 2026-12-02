@@ -129,6 +129,7 @@ namespace dsp56k
 
 		void jumpToChild(const JitBlockRuntimeData* _child, JitCondCode _cc = JitCondCode::kMaxValue) const;
 		void jumpToOneOf(JitCondCode _ccTrue, const JitBlockRuntimeData* _childTrue, const JitBlockRuntimeData* _childFalse) const;
+		void emitModeCheck(const JitDspMode& _mode) const;
 
 		JitRuntimeData& m_runtimeData;
 

@@ -46,9 +46,14 @@ namespace dsp56k
 			stopped();
 		}
 
-		TWord execUntilCycles(DSP* _dsp, const uint64_t _targetCycles) const noexcept
+		TWord execUntilCycles(DSP* _dsp, const uint64_t _targetCycles) noexcept
 		{
-			return m_funcExecUntilCycles(_dsp, _targetCycles);
+			// like exec: code that a block destroys while it runs is released afterwards. Mode change blocks used to
+			// run nested in execOne, which did this for them, and are now called directly, see Jit::updateRunFunc
+			++m_running;
+			const auto res = m_funcExecUntilCycles(_dsp, _targetCycles);
+			stopped();
+			return res;
 		}
 		/*	Generated code calls peripherals and external bus devices, and those can destroy blocks by writing P memory. The
 			block that made the call can be one of them, or it jumps to one of them when it ends, so the code of a destroyed

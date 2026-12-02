@@ -11,6 +11,8 @@
 
 namespace dsp56k
 {
+	void funcCheckModeChange(JitDspPtr* _jit) noexcept;
+
 	JitBlock::JitBlock(JitEmitter& _a, DSP& _dsp, JitRuntimeData& _runtimeData, JitConfig&& _config)
 	: m_runtimeData(_runtimeData)
 	, m_asm(_a)
@@ -694,6 +696,23 @@ namespace dsp56k
 
 		const auto pcFirst = _rt.getInfo().pc;
 
+		/*	A block that may change the DSP mode used to run through funcRunCheckModeChange: a C++ call that runs the block
+			via the trampoline's execOne and then Jit::checkModeChange. Instead, the block compares the mode itself when it
+			returns and calls checkModeChange only if it differs, and the dispatcher calls it directly, see Jit::updateRunFunc.
+			Only where that run function would have been used: P memory writes and LA writes keep their C++ checks, which
+			have to run in their order, and a block that jumps to a child returns from that child.
+		*/
+#ifdef HAVE_X86_64
+		const auto inlineModeCheck = _chain != nullptr
+			&& info.hasFlag(JitBlockInfo::Flags::ModeChange)
+			&& info.terminationReason != JitBlockInfo::TerminationReason::WritePMem
+			&& !info.hasFlag(JitBlockInfo::Flags::WritesPMemAtLoopEnd)
+			&& !info.hasFlag(JitBlockInfo::Flags::WritesLA)
+			&& !info.hasFlag(JitBlockInfo::Flags::LoopEndMoved);
+#else
+		constexpr bool inlineModeCheck = false;
+#endif
+
 		if(_chain)
 		{
 			if(info.terminationReason == JitBlockInfo::TerminationReason::Branch && !info.hasFlag(JitBlockInfo::Flags::ModeChange))
@@ -1102,6 +1121,11 @@ namespace dsp56k
 		{
 			jumpToChild(nonBranchChild);
 		}
+		else if(inlineModeCheck)
+		{
+			emitModeCheck(_chain->getMode());
+			_rt.m_inlineModeCheck = true;
+		}
 		else
 		{
 			m_asm.ret();
@@ -1264,6 +1288,71 @@ namespace dsp56k
 #endif
 			m_asm.bind(l);
 		}
+	}
+
+	/*	Exactly Jit::checkModeChange: it returns without doing anything if the mode computed from the M registers and the SR
+		equals the mode of the current chain. This tests that the registers give the mode this block was compiled for, and
+		that this is the mode of the current chain, which a peripheral called by the block could have switched. If either
+		differs, tail-call checkModeChange, it returns to whoever called this block. Every DSP register is in memory here.
+	*/
+	void JitBlock::emitModeCheck(const JitDspMode& _mode) const
+	{
+#ifdef HAVE_X86_64
+		const auto& regs = m_dsp.regs();
+		const auto mode = _mode.get();
+		const auto r = asmjit::x86::eax;	// volatile, nothing of the block is live anymore
+		const auto slow = m_asm.newLabel();
+
+		m_asm.mov(r, m_dspRegPool.makeDspPtr(&regs.sr.var, sizeof(uint32_t)));
+		m_asm.and_(r, asmjit::Imm(0xffff00 & JitDspMode::SrModeChangeRelevantBits));
+		m_asm.cmp(r, asmjit::Imm(_mode.getSR()));
+		m_asm.jne(slow);
+
+		for(uint32_t i=0; i<8; ++i)
+		{
+			// JitDspMode::calcAddressingMode only looks at the lower 16 bits
+			m_asm.movzx(r, m_dspRegPool.makeDspPtr(&regs.m[i].var, sizeof(uint16_t)));
+
+			switch(_mode.getAddressingMode(i))
+			{
+			case AddressingMode::Linear:			// $ffff
+				m_asm.cmp(r, asmjit::Imm(0xffff));
+				m_asm.jne(slow);
+				break;
+			case AddressingMode::Bitreverse:		// $0000
+				m_asm.test(r, r);
+				m_asm.jnz(slow);
+				break;
+			case AddressingMode::Modulo:			// $0001-$7fff
+				m_asm.dec(r);
+				m_asm.cmp(r, asmjit::Imm(0x7ffe));
+				m_asm.ja(slow);
+				break;
+			case AddressingMode::MultiWrapModulo:	// $8000-$fffe
+				m_asm.sub(r, asmjit::Imm(0x8000));
+				m_asm.cmp(r, asmjit::Imm(0x7ffe));
+				m_asm.ja(slow);
+				break;
+			default:
+				assert(false && "invalid addressing mode");
+				m_asm.jmp(slow);
+				break;
+			}
+		}
+
+		m_asm.cmp(m_dspRegPool.makeDspPtr(&m_dsp.getJit().getCurrentMode(), sizeof(uint32_t)), asmjit::Imm(mode));
+		m_asm.jne(slow);
+		m_asm.ret();
+
+		m_asm.bind(slow);
+		m_asm.mov(r64(g_funcArgGPs[0]), regDspPtr);
+		m_asm.mov(asmjit::x86::rax, asmjit::Imm(asmjit::func_as_ptr(&funcCheckModeChange)));
+		m_asm.jmp(asmjit::x86::rax);
+#else
+		(void)_mode;
+		assert(false && "inline mode checks are only emitted on x64");
+		m_asm.ret();
+#endif
 	}
 
 	void JitBlock::jumpToOneOf(const JitCondCode _ccTrue, const JitBlockRuntimeData* _childTrue, const JitBlockRuntimeData* _childFalse) const

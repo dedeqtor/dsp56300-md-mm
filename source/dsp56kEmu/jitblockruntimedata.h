@@ -83,6 +83,9 @@ namespace dsp56k
 
 		const JitBlockInfo& getInfo() const { return m_info; }
 
+		// a mode change block that compares the DSP mode itself when it ends and can therefore be dispatched directly
+		bool hasInlineModeCheck() const { return m_inlineModeCheck; }
+
 		void reset();
 
 	private:
@@ -106,6 +109,7 @@ namespace dsp56k
 		std::set<TWord> m_parents;
 		bool m_establishesPc = false;
 		bool m_generating = false;
+		bool m_inlineModeCheck = false;
 		std::vector<InstructionProfilingInfo> m_profilingInfo;
 		std::vector<TWord> m_sourceWords;
 	};

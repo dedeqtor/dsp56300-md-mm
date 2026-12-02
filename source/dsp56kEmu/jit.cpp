@@ -112,6 +112,11 @@ namespace dsp56k
 		Jit::toJitPtr(_jit)->runCheckPMemWriteAndModeChange(_pc);
 	}
 
+	void funcCheckModeChange(JitDspPtr* _jit) noexcept
+	{
+		Jit::toJitPtr(_jit)->checkModeChange();
+	}
+
 	void funcRunCheckLoopEnd(JitDspPtr* _jit, const TWord _pc) noexcept
 	{
 		Jit::toJitPtr(_jit)->runCheckLoopEnd(_pc);
@@ -351,7 +356,12 @@ namespace dsp56k
 			return &funcRunCheckLoopEnd;
 
 		if(i.hasFlag(JitBlockInfo::Flags::ModeChange))
+		{
+			// the block compares the mode itself when it ends and calls checkModeChange only if it differs
+			if(e.block->hasInlineModeCheck())
+				return e.block->getFunc();
 			return &funcRunCheckModeChange;
+		}
 
 		if constexpr(g_traceOps)
 		{
@@ -470,6 +480,8 @@ namespace dsp56k
 		if(m_currentChain && m_currentChain->getMode() == mode)
 			return;
 
+		m_currentMode = mode.get();
+
 //		LOG("DSP mode change to " << HEX(mode.get()));
 
 		const auto itExisting = m_chains.find(mode);
@@ -513,6 +525,7 @@ namespace dsp56k
 	{
 		m_chains.clear();
 		m_currentChain = nullptr;
+		m_currentMode = JitDspMode::Uninitialized;
 		checkModeChange();
 	}
 
@@ -546,6 +559,7 @@ namespace dsp56k
 	{
 		m_chains.clear();
 		m_currentChain = nullptr;
+		m_currentMode = JitDspMode::Uninitialized;
 
 		m_volatileP.clear();
 		m_volatileP.insert(_state.volatileP.begin(), _state.volatileP.end());
