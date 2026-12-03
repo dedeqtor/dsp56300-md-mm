@@ -153,7 +153,7 @@ namespace dsp56k
 
 	TWord Peripherals56303::read(TWord _addr, Instruction _inst)
 	{
-		if(m_dmaRegisterHook && _addr >= XIO_DCR5 && _addr <= XIO_DSR0)
+		if(m_dmaRegisterHookReads && _addr >= XIO_DCR5 && _addr <= XIO_DSR0)
 		{
 			TWord value = 0;
 			if(m_dmaRegisterHook(_addr, value, false))

@@ -191,9 +191,15 @@ namespace dsp56k
 			access was handled and the DMA controller is not involved; returning false leaves it to the controller.
 			Used where a product replaces a DMA-driven transfer with a direct one and has to keep answering the
 			firmware's reads of the transfer's progress.
+			A hook installed with _reads = false only sees writes: reads go straight to the DMA controller without
+			calling it, which matters where a program polls a DMA register in a tight loop.
 		*/
 		using DmaRegisterHook = std::function<bool(TWord _addr, TWord& _value, bool _write)>;
-		void setDmaRegisterHook(DmaRegisterHook&& _hook) { m_dmaRegisterHook = std::move(_hook); }
+		void setDmaRegisterHook(DmaRegisterHook&& _hook, const bool _reads = true)
+		{
+			m_dmaRegisterHook = std::move(_hook);
+			m_dmaRegisterHookReads = _reads && m_dmaRegisterHook;
+		}
 		
 		TWord read(TWord _addr, Instruction _inst) override;
 		const TWord* readAsPtr(TWord _addr, Instruction _inst) override;
@@ -239,6 +245,7 @@ namespace dsp56k
 	private:
 		Dma m_dma;
 		DmaRegisterHook m_dmaRegisterHook;
+		bool m_dmaRegisterHookReads = false;
 		EssiClock m_essiClock;
 		Essi m_essi0;
 		Essi m_essi1;
